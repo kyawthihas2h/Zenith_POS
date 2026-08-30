@@ -1068,6 +1068,204 @@
             });
         }
 
+        let editingItemId = null;
+
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(new Error('Failed to read file'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function openItemModal(itemId = null) {
+            const modal = document.getElementById('itemModal');
+            const form = document.getElementById('item-form');
+            const title = document.querySelector('#itemModal h3');
+            const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+
+            if (!modal || !form) return;
+
+            editingItemId = itemId;
+            form.reset();
+            toggleItemPhotoInput();
+
+            if (title) title.textContent = itemId ? 'Edit Menu Item' : 'Add New Menu Item';
+            if (submitBtn) submitBtn.textContent = itemId ? 'Update Product' : 'Save Product';
+
+            if (itemId) {
+                const product = (window.appProducts || []).find(p => p.id === itemId);
+                if (product) {
+                    document.getElementById('item-name').value = product.name || '';
+                    document.getElementById('item-category').value = product.category || 'Coffee';
+                    document.getElementById('item-price').value = Number(product.price || 0);
+                    document.getElementById('item-photo-type').value = product.image && product.image.startsWith('http') ? 'url' : 'local';
+                    if (product.image && product.image.startsWith('http')) {
+                        document.getElementById('item-photo-url').value = product.image;
+                    }
+                }
+            }
+
+            toggleItemPhotoInput();
+            modal.classList.remove('hidden');
+        }
+
+        function closeItemModal() {
+            const modal = document.getElementById('itemModal');
+            const form = document.getElementById('item-form');
+            const title = document.querySelector('#itemModal h3');
+            const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+
+            if (modal) modal.classList.add('hidden');
+            editingItemId = null;
+            if (form) form.reset();
+            if (title) title.textContent = 'Add New Menu Item';
+            if (submitBtn) submitBtn.textContent = 'Save Product';
+            toggleItemPhotoInput();
+        }
+
+        function toggleItemPhotoInput() {
+            const photoType = document.getElementById('item-photo-type');
+            const fileInput = document.getElementById('item-photo-file');
+            const urlInput = document.getElementById('item-photo-url');
+            if (!photoType || !fileInput || !urlInput) return;
+
+            const useUrl = photoType.value === 'url';
+            fileInput.classList.toggle('hidden', useUrl);
+            urlInput.classList.toggle('hidden', !useUrl);
+            if (useUrl) fileInput.value = '';
+            else urlInput.value = '';
+        }
+
+        window.openItemModal = openItemModal;
+        window.closeItemModal = closeItemModal;
+        window.toggleItemPhotoInput = toggleItemPhotoInput;
+
+        async function saveItem() {
+            const name = document.getElementById('item-name').value.trim();
+            const category = document.getElementById('item-category').value;
+            const priceValue = Number(document.getElementById('item-price').value);
+            const photoType = document.getElementById('item-photo-type').value;
+            const fileInput = document.getElementById('item-photo-file');
+            const urlInput = document.getElementById('item-photo-url');
+
+            if (!name) {
+                showToast('Please enter an item name', true);
+                return;
+            }
+
+            if (!Number.isFinite(priceValue) || priceValue < 0) {
+                showToast('Please enter a valid price', true);
+                return;
+            }
+
+            let image = 'https://placehold.co/300x200/e2e8f0/64748b?text=Item';
+
+            try {
+                if (photoType === 'url') {
+                    image = (urlInput.value || '').trim() || image;
+                } else if (fileInput && fileInput.files && fileInput.files[0]) {
+                    image = await readFileAsDataURL(fileInput.files[0]);
+                } else if (editingItemId) {
+                    const currentItem = (window.appProducts || []).find(item => item.id === editingItemId);
+                    if (currentItem) image = currentItem.image || image;
+                }
+            } catch (error) {
+                image = 'https://placehold.co/300x200/e2e8f0/64748b?text=Item';
+            }
+
+            const safeProducts = Array.isArray(window.appProducts) && window.appProducts.length ? window.appProducts : [...defaultProducts];
+            const normalizedItem = {
+                id: editingItemId || Date.now(),
+                name,
+                category,
+                price: Number(priceValue.toFixed(2)),
+                image
+            };
+
+            if (editingItemId) {
+                const idx = safeProducts.findIndex(item => item.id === editingItemId);
+                if (idx >= 0) {
+                    safeProducts[idx] = { ...safeProducts[idx], ...normalizedItem };
+                } else {
+                    safeProducts.push(normalizedItem);
+                }
+            } else {
+                const nextId = Math.max(0, ...safeProducts.map(item => Number(item.id) || 0)) + 1;
+                safeProducts.push({ ...normalizedItem, id: nextId });
+            }
+
+            window.appProducts = safeProducts;
+            window.saveCloudData('products');
+            renderProducts();
+            renderInventory();
+            closeItemModal();
+            showToast(editingItemId ? 'Item updated successfully!' : 'Item added successfully!');
+        }
+
+        window.saveItem = saveItem;
+
+        function renderInventory() {
+            const tableBody = document.getElementById('inventory-table-body');
+            if (!tableBody) return;
+
+            const items = Array.isArray(window.appProducts) ? window.appProducts : defaultProducts;
+            if (!items.length) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="p-6 text-center text-slate-400">
+                            <div class="flex flex-col items-center justify-center gap-2">
+                                <i class="fa-solid fa-box-open text-xl"></i>
+                                <p class="font-medium">No inventory items found.</p>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tableBody.innerHTML = items.map(item => `
+                <tr class="align-middle">
+                    <td class="p-3">
+                        <img src="${item.image || 'https://placehold.co/60x60/e2e8f0/64748b?text=Item'}" alt="${item.name}" class="w-12 h-12 object-cover rounded-xl border border-slate-200" onerror="this.src='https://placehold.co/60x60/e2e8f0/64748b?text=Item'">
+                    </td>
+                    <td class="p-3 font-semibold text-slate-800">${item.name}</td>
+                    <td class="p-3">${item.category || 'General'}</td>
+                    <td class="p-3 font-semibold text-brand-600">$${Number(item.price || 0).toFixed(2)}</td>
+                    <td class="p-3 text-right">
+                        <div class="flex items-center justify-end gap-2">
+                            <button onclick="openItemModal(${item.id})" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-semibold transition-colors">
+                                <i class="fa-solid fa-pen-to-square mr-1"></i>Edit
+                            </button>
+                            <button onclick="deleteItem(${item.id})" class="px-2.5 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[10px] font-semibold transition-colors">
+                                <i class="fa-solid fa-trash mr-1"></i>Delete
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        window.renderInventory = renderInventory;
+
+        function deleteItem(itemId) {
+            const exists = (window.appProducts || []).some(item => item.id === itemId);
+            if (!exists) return;
+
+            const confirmed = window.confirm('Delete this item from inventory?');
+            if (!confirmed) return;
+
+            window.appProducts = (window.appProducts || []).filter(item => item.id !== itemId);
+            window.saveCloudData('products');
+            renderProducts();
+            renderInventory();
+            triggerUIRefresh();
+            showToast('Item deleted from inventory.');
+        }
+
+        window.deleteItem = deleteItem;
+
         function filterProducts(category, btnElement) {
             currentCategory = category;
             document.querySelectorAll('.category-btn').forEach(btn => {
