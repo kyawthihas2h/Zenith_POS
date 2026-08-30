@@ -1743,6 +1743,148 @@
             if (tabId === 'report') renderReportTable();
         }
 
+        function renderSettings() {
+            const qrContainer = document.getElementById('qr-slots-container');
+            if (qrContainer) {
+                const slots = normalizeQRSlots((window.appSettings && window.appSettings.qrCodes) ? window.appSettings.qrCodes : defaultSettings.qrCodes);
+                qrContainer.innerHTML = slots.map((slot, idx) => `
+                    <div class="qr-slot-card rounded-2xl border border-slate-200 bg-slate-50 p-3.5" data-bank="${slot.bank}">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <span class="text-xs font-bold text-slate-700">${slot.bank}</span>
+                            <span class="text-[10px] text-slate-400">Slot ${idx + 1}</span>
+                        </div>
+                        <div class="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <img src="${slot.url || 'https://placehold.co/150x150/e2e8f0/000000?text=QR'}" alt="${slot.bank} QR" class="w-full h-28 object-cover" onerror="this.src='https://placehold.co/150x150/e2e8f0/000000?text=QR'">
+                        </div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-1">QR Source</label>
+                        <select onchange="toggleQrSource(this)" class="qr-source-select w-full px-2.5 py-2 text-[11px] rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 mb-2">
+                            <option value="url">Use URL</option>
+                            <option value="local">Upload Local File</option>
+                        </select>
+                        <input type="url" class="qr-url-input w-full px-2.5 py-2 text-[11px] rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20" placeholder="https://example.com/qr.png" value="${slot.url || ''}">
+                        <input type="file" accept="image/*" class="qr-file-input hidden w-full mt-2 text-[11px] text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100">
+                    </div>
+                `).join('');
+            }
+
+            const totalTablesInput = document.getElementById('setting-total-tables');
+            if (totalTablesInput && window.appSettings) totalTablesInput.value = window.appSettings.totalTables || 20;
+
+            const taxInput = document.getElementById('setting-tax-rate');
+            if (taxInput && window.appSettings) taxInput.value = window.appSettings.taxRate || 5;
+
+            const mysqlHost = document.getElementById('mysql-host');
+            const mysqlDb = document.getElementById('mysql-dbname');
+            const mysqlUser = document.getElementById('mysql-user');
+            const mysqlPass = document.getElementById('mysql-pass');
+            if (window.appSettings && window.appSettings.mysql) {
+                if (mysqlHost) mysqlHost.value = window.appSettings.mysql.host || 'localhost';
+                if (mysqlDb) mysqlDb.value = window.appSettings.mysql.dbname || 'zenith_pos';
+                if (mysqlUser) mysqlUser.value = window.appSettings.mysql.user || 'root';
+                if (mysqlPass) mysqlPass.value = window.appSettings.mysql.pass || '';
+            }
+        }
+
+        function toggleQrSource(selectEl) {
+            const card = selectEl.closest('.qr-slot-card');
+            if (!card) return;
+            const urlInput = card.querySelector('.qr-url-input');
+            const fileInput = card.querySelector('.qr-file-input');
+            if (!urlInput || !fileInput) return;
+            const useLocal = selectEl.value === 'local';
+            urlInput.classList.toggle('hidden', useLocal);
+            fileInput.classList.toggle('hidden', !useLocal);
+            if (useLocal) urlInput.value = '';
+            else fileInput.value = '';
+        }
+
+        async function saveQRSettings() {
+            const container = document.getElementById('qr-slots-container');
+            if (!container) return;
+
+            const slots = [];
+            const cards = container.querySelectorAll('.qr-slot-card');
+
+            for (const card of cards) {
+                const bank = card.dataset.bank || 'Bank';
+                const source = card.querySelector('.qr-source-select')?.value || 'url';
+                const urlInput = card.querySelector('.qr-url-input');
+                const fileInput = card.querySelector('.qr-file-input');
+
+                let qrUrl = '';
+                try {
+                    if (source === 'local' && fileInput && fileInput.files && fileInput.files[0]) {
+                        qrUrl = await readFileAsDataURL(fileInput.files[0]);
+                    } else if (urlInput) {
+                        qrUrl = (urlInput.value || '').trim();
+                    }
+                } catch (err) {
+                    qrUrl = '';
+                }
+
+                slots.push({
+                    bank,
+                    url: qrUrl || (normalizeQRSlots((window.appSettings && window.appSettings.qrCodes) ? window.appSettings.qrCodes : defaultSettings.qrCodes).find(slot => slot.bank === bank)?.url || 'https://placehold.co/150x150/e2e8f0/000000?text=QR')
+                });
+            }
+
+            if (!window.appSettings) window.appSettings = hydrateSettings(defaultSettings);
+            window.appSettings.qrCodes = normalizeQRSlots(slots);
+            window.saveCloudData('settings');
+            triggerUIRefresh();
+            renderSettings();
+            showToast('QR settings saved successfully.');
+        }
+
+        function saveMySQLConfig() {
+            if (!window.appSettings) window.appSettings = hydrateSettings(defaultSettings);
+            window.appSettings.mysql = {
+                host: document.getElementById('mysql-host')?.value || 'localhost',
+                dbname: document.getElementById('mysql-dbname')?.value || 'zenith_pos',
+                user: document.getElementById('mysql-user')?.value || 'root',
+                pass: document.getElementById('mysql-pass')?.value || ''
+            };
+            window.saveCloudData('settings');
+            showToast('MySQL config saved.');
+        }
+
+        function saveTableSetting() {
+            if (!window.appSettings) window.appSettings = hydrateSettings(defaultSettings);
+            const value = Number(document.getElementById('setting-total-tables')?.value || 20);
+            window.appSettings.totalTables = Number.isFinite(value) && value > 0 ? value : 20;
+            window.saveCloudData('settings');
+            showToast('Table configuration saved.');
+        }
+
+        function saveTaxSetting() {
+            if (!window.appSettings) window.appSettings = hydrateSettings(defaultSettings);
+            const value = Number(document.getElementById('setting-tax-rate')?.value || 5);
+            window.appSettings.taxRate = Number.isFinite(value) ? value : 5;
+            window.saveCloudData('settings');
+            showToast('Tax rate saved.');
+        }
+
+        function updateAdminPhoto(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            readFileAsDataURL(file).then(base64 => {
+                if (!window.appSettings) window.appSettings = hydrateSettings(defaultSettings);
+                window.appSettings.adminPhoto = base64;
+                window.saveCloudData('settings');
+                const photoEl = document.getElementById('admin-photo-display');
+                if (photoEl) photoEl.src = base64;
+                showToast('Admin photo updated.');
+            }).catch(() => showToast('Could not upload photo.', true));
+        }
+
+        window.renderSettings = renderSettings;
+        window.toggleQrSource = toggleQrSource;
+        window.saveQRSettings = saveQRSettings;
+        window.saveMySQLConfig = saveMySQLConfig;
+        window.saveTableSetting = saveTableSetting;
+        window.saveTaxSetting = saveTaxSetting;
+        window.updateAdminPhoto = updateAdminPhoto;
+
         function updateAdminDashboard() {
             const ordersList = window.appOrders || [];
             const totalSales = ordersList.reduce((sum, o) => sum + o.total, 0);
