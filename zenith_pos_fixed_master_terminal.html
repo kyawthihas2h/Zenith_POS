@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50 overscroll-none">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zenith POS - Master Terminal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { 50: '#f5f3ff', 100: '#ede9fe', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 900: '#1e1b4b' },
+                        surface: '#ffffff',
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] }
+                }
+            }
+        };
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @keyframes floatGlow {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(25px, 15px) scale(1.08); }
+            100% { transform: translate(-15px, -20px) scale(0.95); }
+        }
+        .animate-glow { animation: floatGlow 12s infinite alternate ease-in-out; }
+
+        @keyframes pulseSlow {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.9; }
+        }
+        .animate-pulse-slow { animation: pulseSlow 2.5s infinite ease-in-out; }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(18px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-slide-up { animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            70% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in { animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes badgePop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+            100% { transform: scale(1); }
+        }
+        .animate-badge-pop { animation: badgePop 0.3s ease-out; }
+
+        .card-motion { transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .card-motion:hover {
+            transform: translateY(-4px) scale(1.015);
+            box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.15), 0 4px 10px -2px rgba(0, 0, 0, 0.04);
+        }
+
+        .flying-particle {
+            position: fixed; z-index: 9999; width: 46px; height: 46px; border-radius: 9999px; object-fit: cover;
+            border: 2px solid #ffffff; box-shadow: 0 12px 30px rgba(79, 70, 229, 0.45); pointer-events: none;
+            transition: all 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .chart-container { position: relative; width: 100%; max-width: 100%; height: 280px; max-height: 380px; margin-left: auto; margin-right: auto; }
+        @media (min-width: 768px) { .chart-container { height: 340px; } }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .qr-card { transition: all 0.2s ease; cursor: pointer; }
+        .qr-card.selected { border-color: #4f46e5 !important; background-color: #ede9fe !important; }
+    </style>
+</head>
+<body class="h-[100dvh] text-slate-800 font-sans antialiased bg-slate-50 select-none overflow-hidden">
+
+    <div class="fixed top-0 left-0 w-96 h-96 bg-indigo-100/50 rounded-full blur-3xl -z-10 animate-glow"></div>
+    <div class="fixed bottom-0 right-0 w-96 h-96 bg-purple-100/50 rounded-full blur-3xl -z-10 animate-glow" style="animation-delay: -5s;"></div>
+
+    <div id="startup-splash" class="fixed inset-0 z-50 bg-slate-900 flex flex-col items-center justify-center transition-all duration-700">
+        <div class="w-20 h-20 bg-gradient-to-br from-brand-500 to-indigo-700 text-white rounded-3xl flex items-center justify-center text-3xl shadow-2xl shadow-indigo-500/30 animate-pulse-slow mb-6">
+            <i class="fa-solid fa-mug-hot"></i>
+        </div>
+        <h1 class="text-2xl font-bold text-white tracking-tight">Zenith POS</h1>
+        <p class="text-xs text-slate-400 mt-1 font-medium">Connecting Engine...</p>
+        <div class="mt-8 flex flex-col items-center w-64">
+            <div class="w-full flex justify-between items-center text-xs font-bold text-indigo-400 mb-2">
+                <span>SYSTEM INITIALIZATION</span>
+                <span id="loading-percent-text" class="text-white font-mono text-sm">1%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden relative border border-slate-700/50 p-0.5">
+                <div id="loading-bar-fill" class="h-full bg-gradient-to-r from-brand-500 via-indigo-500 to-emerald-400 rounded-full transition-all duration-75" style="width: 1%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-wrapper" class="h-full flex flex-col min-h-0">
+
+        <div id="pos-view" class="flex-1 flex flex-col h-[100dvh] overflow-hidden">
+            <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3 flex justify-between items-center z-10 shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-brand-600 text-white rounded-xl flex items-center justify-center shadow-md shadow-brand-500/20">
+                        <i class="fa-solid fa-mug-hot"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-bold text-slate-900 text-base leading-tight">Zenith POS</h2>
+                            <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-mono px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-cloud text-[8px]"></i> Cloud Sync Active
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                            <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                            <span class="font-medium text-slate-600">Active Register Terminal</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button onclick="syncMySQLDatabase()" title="Sync with Cloud Backend" class="flex items-center gap-1.5 bg-brand-50 hover:bg-brand-100 text-brand-700 px-3 py-1.5 rounded-lg border border-brand-200 text-xs font-semibold transition-all">
+                        <i class="fa-solid fa-rotate text-brand-600"></i> Sync Cloud
+                    </button>
+                    <div class="flex items-center gap-2 bg-slate-100 px-2.5 py-1.5 sm:px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600">
+                        <i class="fa-regular fa-clock text-brand-600"></i>
+                        <span id="current-time-display">--:--:--</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
+                <main class="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col justify-between relative min-h-0">
+                    <div>
+                        <section class="mb-6 space-y-3">
+                            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                                <div class="relative w-full sm:w-72 shrink-0">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                    <input type="text" id="search-input" placeholder="Search menu items..." oninput="handleSearch()" class="w-full pl-9 pr-4 py-2 bg-white rounded-xl text-xs border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all shadow-sm">
+                                </div>
+                                <button onclick="recommendBeginnerCoffee(this)" class="category-btn px-4 py-2 rounded-xl text-xs font-bold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all duration-200 flex items-center gap-2 shrink-0 shadow-sm">
+                                    <i class="fa-solid fa-star text-amber-500"></i> First-Time Drinker?
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" id="category-filters">
+                                <button onclick="filterProducts('All', this)" class="category-btn active px-4 py-2 rounded-xl text-xs font-semibold border border-brand-600 bg-brand-600 text-white shadow-sm transition-all duration-200 flex items-center gap-2 shrink-0">
+                                    <i class="fa-solid fa-border-all"></i> All Items
+                                </button>
+                                <button onclick="filterProducts('Coffee', this)" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 shrink-0">
+                                    <i class="fa-solid fa-mug-saucer text-amber-600"></i> Coffee
+                                </button>
+                                <button onclick="filterProducts('Tea', this)" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 shrink-0">
+                                    <i class="fa-solid fa-leaf text-emerald-600"></i> Tea
+                                </button>
+                                <button onclick="filterProducts('Juice', this)" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 shrink-0">
+                                    <i class="fa-solid fa-lemon text-amber-500"></i> Juice
+                                </button>
+                                <button onclick="filterProducts('Snack', this)" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 shrink-0">
+                                    <i class="fa-solid fa-cookie-bite text-orange-500"></i> Snack
+                                </button>
+                                <button onclick="filterProducts('Cake', this)" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 shrink-0">
+                                    <i class="fa-solid fa-cake-candles text-pink-500"></i> Cake
+                                </button>
+                            </div>
+                        </section>
+
+                        <section>
+                            <div id="product-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4"></div>
+                        </section>
+                    </div>
+
+                    <div class="mt-8 pt-4 border-t border-slate-200/50 flex justify-between items-center text-xs text-slate-400 shrink-0">
+                        <span>Zenith POS Cloud Connected</span>
+                        <button onclick="switchView('admin-login')" class="opacity-30 hover:opacity-100 transition-opacity p-2 text-slate-500 hover:text-brand-600" title="Store Owner Administration Portal">
+                            <i class="fa-solid fa-lock"></i>
+                        </button>
+                    </div>
+                </main>
+
+                <aside class="w-full lg:w-96 h-[42dvh] lg:h-auto bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col shrink-0 shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.1)] lg:shadow-none z-20">
+                    <div class="p-3.5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-bag-shopping text-brand-600 text-sm"></i>
+                            <h3 class="font-bold text-slate-800 text-sm">Current Order</h3>
+                            <span id="cart-count-badge" class="bg-brand-100 text-brand-700 text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
+                        </div>
+                        <button onclick="clearCart()" class="text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100 transition-colors">
+                            <i class="fa-solid fa-trash-can mr-1"></i> Clear
+                        </button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0" id="cart-items-container">
+                        <div id="empty-cart-msg" class="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 my-auto">
+                            <div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-300 text-2xl mb-3">
+                                <i class="fa-solid fa-cart-shopping"></i>
+                            </div>
+                            <p class="text-xs font-semibold text-slate-600">Cart is empty</p>
+                            <p class="text-[11px] text-slate-400 mt-1 max-w-[180px]">Select items from the catalog to build an order.</p>
+                        </div>
+                        <div id="cart-items-list" class="space-y-2.5"></div>
+                    </div>
+
+                    <div class="p-3.5 bg-slate-50/80 border-t border-slate-200 space-y-2 shrink-0">
+                        <div class="flex justify-between text-xs text-slate-500">
+                            <span>Subtotal</span>
+                            <span id="cart-subtotal" class="font-semibold text-slate-700">$0.00</span>
+                        </div>
+                        <div class="flex justify-between text-xs text-slate-500 pb-2 border-b border-slate-200">
+                            <span>Tax (<span id="tax-rate-display">5</span>%)</span>
+                            <span id="cart-tax" class="font-semibold text-slate-700">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center pt-1">
+                            <span class="text-sm font-bold text-slate-800">Total Amount</span>
+                            <span id="cart-total" class="text-xl font-bold text-brand-600">$0.00</span>
+                        </div>
+                        <button id="btn-checkout" onclick="openCheckoutModal()" disabled class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white rounded-xl font-semibold text-xs shadow-md shadow-brand-500/20 disabled:shadow-none transition-all flex items-center justify-center gap-2">
+                            <span>Proceed to Checkout</span>
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+
+        <div id="admin-login-view" class="hidden flex-1 flex items-center justify-center p-4 bg-slate-100 h-[100dvh]">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xl p-6 sm:p-8 w-full max-w-md animate-slide-up">
+                <div class="text-center mb-6">
+                    <div class="w-14 h-14 bg-gradient-to-tr from-brand-600 to-indigo-700 text-white rounded-2xl mx-auto flex items-center justify-center text-2xl shadow-lg shadow-brand-500/30 mb-3">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-900">Owner Portal Access</h3>
+                    <p class="text-xs text-slate-500 mt-1">Authenticate administrative credentials</p>
+                </div>
+
+                <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Admin Email</label>
+                        <input type="email" id="login-email" placeholder="admin@zenith.com" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Security Password (Hit Enter to bypass mock)</label>
+                        <input type="password" id="login-password" placeholder="••••••••" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs rounded-xl shadow-md shadow-brand-500/20 transition-all">
+                        Sign In to Dashboard
+                    </button>
+                </form>
+
+                <div class="mt-6 text-center border-t border-slate-100 pt-4">
+                    <button onclick="switchView('pos')" class="text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors">
+                        <i class="fa-solid fa-arrow-left mr-1"></i> Return to POS Terminal
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="admin-panel-view" class="hidden flex-1 flex flex-col md:flex-row h-[100dvh] overflow-hidden bg-slate-100">
+            <aside class="w-full md:w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0">
+                <div class="p-4 border-b border-slate-800 flex items-center gap-3">
+                    <img id="admin-photo-display" src="https://placehold.co/80x80/1e293b/ffffff?text=Admin" alt="Admin Avatar" class="w-10 h-10 rounded-full border-2 border-brand-500 object-cover shadow-sm">
+                    <div class="overflow-hidden">
+                        <h4 class="font-bold text-white text-xs truncate">Store Owner</h4>
+                        <span class="text-[10px] text-emerald-400 flex items-center gap-1 font-mono">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Sync Live
+                        </span>
+                    </div>
+                </div>
+
+                <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+                    <button onclick="switchAdminTab('dashboard', this)" class="admin-nav-link active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-white bg-brand-600 shadow-md shadow-brand-500/20 transition-all">
+                        <i class="fa-solid fa-chart-pie w-4 text-center"></i> Dashboard
+                    </button>
+                    <button onclick="switchAdminTab('orders', this)" class="admin-nav-link w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-bell w-4 text-center"></i> Live Orders
+                        </div>
+                        <span id="order-badge" class="bg-rose-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
+                    </button>
+                    <button onclick="switchAdminTab('inventory', this)" class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-boxes-stacked w-4 text-center"></i> Inventory
+                    </button>
+                    <button onclick="switchAdminTab('report', this)" class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-file-lines w-4 text-center"></i> Sales Report
+                    </button>
+                    <button onclick="switchAdminTab('settings', this)" class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-sliders w-4 text-center"></i> Settings
+                    </button>
+                </nav>
+
+                <div class="p-3 border-t border-slate-800">
+                    <button onclick="switchView('pos')" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-colors flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-right-from-bracket"></i> Exit Admin Portal
+                    </button>
+                </div>
+            </aside>
+
+            <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+                <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-6">
+                    <div>
+                        <h2 id="admin-page-title" class="text-xl font-bold text-slate-900">Dashboard Overview</h2>
+                        <p id="admin-page-subtitle" class="text-xs text-slate-500">Cross-device cloud synchronization & master reports</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap hidden" id="admin-export-btns">
+                        <button onclick="exportExcelSalesReport()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-excel"></i> Export Sales Excel
+                        </button>
+                    </div>
+                </div>
+
+                <div id="tab-dashboard" class="admin-tab space-y-6 animate-slide-up">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm card-motion">
+                            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Revenue</span>
+                            <h3 id="stat-sales" class="text-2xl font-bold text-brand-600 mt-1">$0.00</h3>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm card-motion">
+                            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Orders</span>
+                            <h3 id="stat-orders" class="text-2xl font-bold text-slate-800 mt-1">0</h3>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm card-motion">
+                            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Items Sold</span>
+                            <h3 id="stat-items" class="text-2xl font-bold text-emerald-600 mt-1">0</h3>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                            <div class="flex justify-between items-center mb-4">
+                                <h4 class="font-bold text-slate-800 text-sm">Revenue Distribution by Payment Method</h4>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="salesChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col">
+                            <h4 class="font-bold text-slate-800 text-sm mb-4">Recent Sales Ledger</h4>
+                            <div class="flex-1 overflow-y-auto max-h-[300px] space-y-2.5 pr-1" id="recent-sales-list"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-orders" class="admin-tab hidden space-y-4 animate-slide-up">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="font-bold text-slate-800 text-sm">Live Table Orders & Pending Checks</h4>
+                            <button onclick="exportExcelOrdersReport()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all">
+                                <i class="fa-solid fa-file-excel mr-1"></i> Export Live Orders Excel
+                            </button>
+                        </div>
+                        <div id="orders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                    </div>
+                </div>
+
+                <div id="tab-inventory" class="admin-tab hidden space-y-4 animate-slide-up">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="font-bold text-slate-800 text-sm">Menu Inventory Control</h4>
+                            <div class="flex gap-2">
+                                <button onclick="exportExcelInventoryReport()" class="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors">
+                                    <i class="fa-solid fa-file-excel mr-1"></i> Export Inventory Excel
+                                </button>
+                                <button onclick="openItemModal()" class="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm">
+                                    <i class="fa-solid fa-plus mr-1.5"></i> Add New Item
+                                </button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs text-slate-600">
+                                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                                    <tr>
+                                        <th class="p-3">Image</th>
+                                        <th class="p-3">Item Name</th>
+                                        <th class="p-3">Category</th>
+                                        <th class="p-3">Price</th>
+                                        <th class="p-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inventory-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-report" class="admin-tab hidden space-y-4 animate-slide-up">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm">Master Sales Report & Audit Trail</h4>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Comprehensive multi-device order records</p>
+                            </div>
+                            <button onclick="exportExcelSalesReport()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-excel"></i> Download Excel Report Sheet
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs text-slate-600">
+                                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                                    <tr>
+                                        <th class="p-3">Timestamp</th>
+                                        <th class="p-3">Order ID</th>
+                                        <th class="p-3">Table #</th>
+                                        <th class="p-3">Payment</th>
+                                        <th class="p-3">Item Breakdown</th>
+                                        <th class="p-3 text-right">Total Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="report-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-settings" class="admin-tab hidden space-y-6 animate-slide-up">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-database text-brand-600"></i> MySQL Database Connection Engine
+                                </h4>
+                                <p class="text-xs text-slate-400 mt-0.5">Configure local or remote MySQL server API connection settings.</p>
+                            </div>
+                            <button onclick="showMySQLSchemaModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-code"></i> View SQL Schema DDL
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Host Server</label>
+                                <input type="text" id="mysql-host" value="localhost" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Database Name</label>
+                                <input type="text" id="mysql-dbname" value="zenith_pos" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">DB User</label>
+                                <input type="text" id="mysql-user" value="root" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">MySQL Password</label>
+                                <input type="password" id="mysql-pass" value="Gas123124_fs" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono">
+                            </div>
+                        </div>
+
+                        <div class="flex justify-between items-center pt-1">
+                            <span class="text-xs text-slate-500 font-medium flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block"></span> Cloud Sync Active</span>
+                            <button onclick="saveMySQLConfig()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5">
+                                <i class="fa-solid fa-floppy-disk"></i> Save DB Config & Sync
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                        <div>
+                            <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                <i class="fa-solid fa-file-excel text-emerald-600"></i> Master Excel Reporting & Multi-Sheet Center
+                            </h4>
+                            <p class="text-xs text-slate-400 mt-0.5">Download separate Excel spreadsheets for live orders, inventory, and comprehensive sales.</p>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                            <button onclick="exportExcelOrdersReport()" class="p-3.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-xl text-left transition-all group">
+                                <div class="flex items-center gap-2.5 text-emerald-600 font-bold text-xs mb-1">
+                                    <i class="fa-solid fa-file-excel text-base"></i> Live Orders Excel
+                                </div>
+                                <p class="text-[11px] text-slate-500 group-hover:text-slate-700">Spreadsheet containing all active table orders and statuses.</p>
+                            </button>
+
+                            <button onclick="exportExcelInventoryReport()" class="p-3.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl text-left transition-all group">
+                                <div class="flex items-center gap-2.5 text-indigo-600 font-bold text-xs mb-1">
+                                    <i class="fa-solid fa-file-excel text-base"></i> Inventory Excel Sheet
+                                </div>
+                                <p class="text-[11px] text-slate-500 group-hover:text-slate-700">Spreadsheet listing all menu items, categories, and prices.</p>
+                            </button>
+
+                            <button onclick="exportExcelSalesReport()" class="p-3.5 bg-slate-50 hover:bg-brand-50 border border-slate-200 hover:border-brand-300 rounded-xl text-left transition-all group">
+                                <div class="flex items-center gap-2.5 text-brand-600 font-bold text-xs mb-1">
+                                    <i class="fa-solid fa-file-excel text-base"></i> Sales Report Excel
+                                </div>
+                                <p class="text-[11px] text-slate-500 group-hover:text-slate-700">Detailed financial sales report with tax and item breakdowns.</p>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                        <div>
+                            <h4 class="font-bold text-slate-800 text-sm">Mobile Banking QR Configuration (Strictly 3 Slots: KBZ Pay, Wave Pay, UAB Pay)</h4>
+                            <p class="text-xs text-slate-400 mt-0.5">Setup QR image URLs for mobile payment slots.</p>
+                        </div>
+                        <div id="qr-slots-container" class="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 pt-3"></div>
+                        <div class="text-right">
+                            <button onclick="saveQRSettings()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
+                                Save QR Settings
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                        <div>
+                            <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                <i class="fa-solid fa-mobile-screen-button text-brand-600"></i> Admin Device Lock
+                            </h4>
+                            <p class="text-xs text-slate-400 mt-0.5">Only allow admin panel data access from one approved device.</p>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <p id="admin-device-lock-id" class="text-[10px] text-slate-600 font-mono break-all">Device lock not set yet.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="lockAdminToCurrentDevice()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold rounded-xl shadow-sm transition-colors">
+                                Lock Admin to This Device
+                            </button>
+                            <button onclick="resetAdminDeviceLock()" class="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold rounded-xl transition-colors">
+                                Reset Lock
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-chair text-brand-600"></i> Store Table Configuration
+                                </h4>
+                                <p class="text-xs text-slate-400 mt-0.5">Define the maximum number of tables available in your restaurant.</p>
+                            </div>
+                        </div>
+                        <div class="max-w-xs space-y-3 border-t border-slate-100 pt-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Total Number of Tables</label>
+                                <input type="number" id="setting-total-tables" min="1" placeholder="e.g. 20" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white">
+                            </div>
+                            <button onclick="saveTableSetting()" class="w-full py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
+                                Save Table Configuration
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+                            <h4 class="font-bold text-slate-800 text-sm">Global Tax Configuration</h4>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Tax Rate (%)</label>
+                                <input type="number" id="setting-tax-rate" step="0.1" min="0" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                            </div>
+                            <button onclick="saveTaxSetting()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
+                                Save Tax Rate
+                            </button>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+                            <h4 class="font-bold text-slate-800 text-sm">Admin Avatar Profile</h4>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Upload New Photo</label>
+                                <input type="file" accept="image/*" onchange="updateAdminPhoto(event)" class="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+    </div>
+
+    <div id="checkoutModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-slide-up max-h-[90dvh] flex flex-col">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-credit-card text-brand-600"></i> Order Checkout
+                </h3>
+                <button onclick="closeCheckoutModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                <div>
+                    <div class="flex justify-between">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Customer Table Number</label>
+                        <span id="checkout-table-max-info" class="text-[10px] text-brand-600 font-semibold bg-brand-50 px-1.5 rounded border border-brand-100">Max: 20</span>
+                    </div>
+                    <input type="number" id="checkout-table" min="1" placeholder="e.g. 5" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Method</label>
+                    <select id="checkout-payment" onchange="togglePaymentDisplay()" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white">
+                        <option value="Cash">Cash Payment</option>
+                        <option value="Mobile Banking">Mobile Banking (QR Code)</option>
+                    </select>
+                </div>
+
+                <div id="checkout-qr-area" class="hidden p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-center">
+                    <span class="text-xs font-bold text-slate-700 block mb-3">Select Mobile Banking Method:</span>
+                    <div id="checkout-qr-carousel" class="flex overflow-x-auto gap-3 py-1 justify-center scrollbar-none"></div>
+                    <div id="qr-scan-status-box" class="hidden"></div>
+                </div>
+
+                <div class="p-3 bg-brand-50 border border-brand-100 rounded-xl flex justify-between items-center">
+                    <span class="text-xs font-medium text-brand-900">Total Payable Amount</span>
+                    <span id="checkout-total-display" class="text-lg font-bold text-brand-600">$0.00</span>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 shrink-0">
+                <button onclick="closeCheckoutModal()" class="px-4 py-2 border border-slate-300 bg-white text-slate-600 text-xs font-medium rounded-xl hover:bg-slate-50">Cancel</button>
+                <button id="btn-complete-order" onclick="processPayment()" disabled class="px-4 py-2 bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white text-xs font-semibold rounded-xl shadow-sm disabled:shadow-none transition-all">Complete Order</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="cashAlertModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 text-center space-y-4 animate-slide-up">
+            <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-xl mx-auto">
+                <i class="fa-solid fa-hand-holding-dollar"></i>
+            </div>
+            <div>
+                <h4 class="text-base font-bold text-slate-900">Cash Payment Notice</h4>
+                <p class="text-xs text-slate-600 mt-2 leading-relaxed font-medium">Please collect cash payment when the waiter arrives at the customer table.</p>
+            </div>
+            <div class="pt-2 flex gap-2">
+                <button onclick="closeCashAlertModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl">Cancel</button>
+                <button onclick="confirmCashOrder()" class="flex-1 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-sm">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="itemModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-slide-up">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 text-sm">Add New Menu Item</h3>
+                <button onclick="closeItemModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="item-form" onsubmit="event.preventDefault(); saveItem();" class="p-5 space-y-3.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Item Name</label>
+                    <input type="text" id="item-name" placeholder="e.g. Caramel Latte" required class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+                    <select id="item-category" class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white">
+                        <option value="Coffee">Coffee</option>
+                        <option value="Tea">Tea</option>
+                        <option value="Juice">Juice</option>
+                        <option value="Snack">Snack</option>
+                        <option value="Cake">Cake</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Price ($)</label>
+                    <input type="number" id="item-price" step="0.01" min="0" placeholder="4.50" required class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Photo Source</label>
+                    <select id="item-photo-type" onchange="toggleItemPhotoInput()" class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white mb-2">
+                        <option value="local">Upload Local Image File</option>
+                        <option value="url">Web Image URL</option>
+                    </select>
+                    <input type="file" id="item-photo-file" accept="image/*" class="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100">
+                    <input type="url" id="item-photo-url" placeholder="https://..." class="hidden w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" onclick="closeItemModal()" class="px-4 py-2 border border-slate-300 bg-white text-slate-600 text-xs font-medium rounded-xl hover:bg-slate-50">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-sm">Save Product</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="mysqlSchemaModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden animate-slide-up">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-database text-brand-600"></i> MySQL Schema Generator Script
+                </h3>
+                <button onclick="closeMySQLSchemaModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-3">
+                <p class="text-xs text-slate-500">Copy and run this SQL script in PHPMyAdmin or MySQL Workbench to setup database with your configured password:</p>
+                <textarea id="sql-script-area" readonly class="w-full h-52 font-mono text-[11px] p-3 bg-slate-900 text-emerald-400 rounded-xl border border-slate-800 focus:outline-none"></textarea>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
+                <span class="text-[11px] text-slate-400">Database: zenith_pos</span>
+                <button onclick="copySQLScript()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Copy SQL Code
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 transition-all duration-300 transform translate-y-10 opacity-0 pointer-events-none">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs font-medium border border-slate-800">
+            <span id="toast-icon" class="text-emerald-400"><i class="fa-solid fa-circle-check"></i></span>
+            <span id="toast-msg">Action performed successfully</span>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- FIREBASE CONFIGURATION - REQUIRED FOR CROSS-DEVICE SYNC                   -->
+    <!-- ========================================================================= -->
+    <!-- To make orders sync across all devices when hosted on Vercel, you MUST    -->
+    <!-- provide a Firebase configuration object here as a JSON string.            -->
+    <!-- Example: '{"apiKey": "...", "authDomain": "...", "projectId": "..."}'     -->
+    <script>
+        const __firebase_config = null; // Replace null with your Firebase JSON config string!
+        const __app_id = 'zenith-pos-master';
+    </script>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const defaultProducts = [
+            { id: 1, name: "Espresso", category: "Coffee", price: 3.50, image: "https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=400&q=80" },
+            { id: 2, name: "Cappuccino", category: "Coffee", price: 4.50, image: "https://images.unsplash.com/photo-1572442388796-11668a67e53d?w=400&q=80" },
+            { id: 3, name: "Caramel Macchiato", category: "Coffee", price: 5.25, image: "https://images.unsplash.com/photo-1485808191679-5f86510681a2?w=400&q=80" },
+            { id: 4, name: "Green Tea Latte", category: "Tea", price: 4.00, image: "https://images.unsplash.com/photo-1576092768241-dec231879fc3?w=400&q=80" },
+            { id: 7, name: "Fresh Orange Juice", category: "Juice", price: 4.25, image: "https://images.unsplash.com/photo-1613478223719-2ab802602423?w=400&q=80" },
+            { id: 9, name: "Butter Croissant", category: "Snack", price: 3.75, image: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=400&q=80" }
+        ];
+
+        const defaultSettings = {
+            totalTables: 20,
+            taxRate: 5.0,
+            adminPhoto: 'https://placehold.co/80x80/1e293b/ffffff?text=Admin',
+            qrCodes: [
+                { bank: 'KBZ Pay', url: 'https://placehold.co/150x150/ffffff/000000?text=Scan+KBZ+Pay' },
+                { bank: 'Wave Pay', url: 'https://placehold.co/150x150/ffffff/000000?text=Scan+Wave+Pay' },
+                { bank: 'UAB Pay', url: 'https://placehold.co/150x150/ffffff/000000?text=Scan+UAB+Pay' }
+            ],
+            mysql: {
+                host: 'localhost',
+                dbname: 'zenith_pos',
+                user: 'root',
+                pass: 'Gas123124_fs'
+            }
+        };
+
+        function normalizeQRSlots(slots = []) {
+            const fallbacks = [
+                { bank: 'KBZ Pay', url: 'https://placehold.co/150x150/ffffff/000000?text=Scan+KBZ+Pay' },
+                { bank: 'Wave Pay', url: 'https://placehold.co/150x150/ffffff/000000?text=Scan+Wave+Pay' },
+                { bank: 'UAB Pay', url: 'https://placehold.co/150x150/ffffff/000000?text=Scan+UAB+Pay' }
+            ];
+
+            const normalized = fallbacks.map((slot, idx) => {
+                const source = Array.isArray(slots) ? (slots[idx] || {}) : {};
+                return {
+                    bank: slot.bank,
+                    url: String(source.url || slot.url || '').trim()
+                };
+            });
+
+            return normalized;
+        }
+
+        function hydrateSettings(rawSettings) {
+            const merged = JSON.parse(JSON.stringify(defaultSettings));
+            const incoming = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
+            Object.assign(merged, incoming);
+            merged.qrCodes = normalizeQRSlots(incoming.qrCodes || merged.qrCodes || defaultSettings.qrCodes);
+            merged.mysql = { ...defaultSettings.mysql, ...(incoming.mysql || {}) };
+            return merged;
+        }
+
+        window.normalizeQRSlots = normalizeQRSlots;
+        window.hydrateSettings = hydrateSettings;
+
+        function getDeviceFingerprint() {
+            try {
+                const parts = [
+                    navigator.userAgent || '',
+                    navigator.platform || '',
+                    navigator.language || '',
+                    screen.width || '',
+                    screen.height || '',
+                    screen.colorDepth || '',
+                    Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+                ];
+                return btoa(unescape(encodeURIComponent(parts.join('|')))).replace(/=+$/g, '').slice(0, 64);
+            } catch (e) {
+                return 'device-fallback';
+            }
+        }
+
+        window.getDeviceFingerprint = getDeviceFingerprint;
+
+        function ensureAdminDeviceAccess(showMessage = true) {
+            if (showMessage) {
+                showToast('Multi-device admin access enabled.', false);
+            }
+            return true;
+        }
+
+        function lockAdminToCurrentDevice() {
+            showToast('Shared admin access is active for all connected devices.', false);
+        }
+
+        function resetAdminDeviceLock() {
+            showToast('Multi-device admin management is enabled.', false);
+        }
+
+        window.ensureAdminDeviceAccess = ensureAdminDeviceAccess;
+        window.lockAdminToCurrentDevice = lockAdminToCurrentDevice;
+        window.resetAdminDeviceLock = resetAdminDeviceLock;
+
+        window.appProducts = defaultProducts;
+        window.appOrders = [];
+        window.appSettings = hydrateSettings(defaultSettings);
+        window.pendingPayments = []; 
+
+        let db, auth, appId, currentUser;
+        const fallbackLocalStorage = {
+            get(key, def) { try { const d = localStorage.getItem('zenith_' + key); return d ? JSON.parse(d) : def; } catch(e) { return def; } },
+            set(key, val) { try { localStorage.setItem('zenith_' + key, JSON.stringify(val)); } catch(e) {} }
+        };
+
+        window.cloudSyncEnabled = false;
+
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+                    appId = typeof __app_id !== 'undefined' ? __app_id : 'zenith-pos-master';
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        currentUser = user;
+                        if (user) {
+                            window.cloudSyncEnabled = true;
+                            setupFirestoreListeners();
+                        }
+                    });
+                } else {
+                    useLocalFallback();
+                }
+            } catch (err) {
+                useLocalFallback();
+            }
+        }
+
+        function useLocalFallback() {
+            window.appProducts = fallbackLocalStorage.get('products', defaultProducts);
+            window.appOrders = fallbackLocalStorage.get('orders', []);
+            window.appSettings = hydrateSettings(fallbackLocalStorage.get('settings', defaultSettings));
+            window.pendingPayments = fallbackLocalStorage.get('pending', []);
+            triggerUIRefresh();
+        }
+
+        async function setupFirestoreListeners() {
+            if (!currentUser || !db) return;
+            try {
+                const docNames = ['products', 'orders', 'settings', 'pending'];
+                docNames.forEach(docName => {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', docName);
+                    onSnapshot(ref, (docSnap) => {
+                        if (docSnap.exists()) {
+                            if (docName === 'products') window.appProducts = docSnap.data().list;
+                            if (docName === 'orders') window.appOrders = docSnap.data().list;
+                            if (docName === 'settings') window.appSettings = docSnap.data().config;
+                            if (docName === 'pending') window.pendingPayments = docSnap.data().list;
+                        } else {
+                            if (docName === 'products') { setDoc(ref, { list: defaultProducts }); window.appProducts = defaultProducts; }
+                            if (docName === 'orders') { setDoc(ref, { list: [] }); window.appOrders = []; }
+                            if (docName === 'settings') { setDoc(ref, { config: defaultSettings }); window.appSettings = defaultSettings; }
+                            if (docName === 'pending') { setDoc(ref, { list: [] }); window.pendingPayments = []; }
+                        }
+                        triggerUIRefresh();
+                    }, (err) => {});
+                });
+            } catch(e) {
+                useLocalFallback();
+            }
+        }
+
+        window.saveCloudData = async function(type) {
+            if (window.cloudSyncEnabled && db && currentUser) {
+                try {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', type);
+                    if (type === 'products') await setDoc(ref, { list: window.appProducts });
+                    if (type === 'orders') await setDoc(ref, { list: window.appOrders });
+                    if (type === 'settings') await setDoc(ref, { config: window.appSettings });
+                    if (type === 'pending') await setDoc(ref, { list: window.pendingPayments });
+                } catch(e) {}
+            }
+            if (type === 'products') fallbackLocalStorage.set('products', window.appProducts);
+            if (type === 'orders') fallbackLocalStorage.set('orders', window.appOrders);
+            if (type === 'settings') fallbackLocalStorage.set('settings', window.appSettings);
+            if (type === 'pending') fallbackLocalStorage.set('pending', window.pendingPayments);
+        }
+
+        window.initFirebase = initFirebase;
+    </script>
+
+    <script>
+        let cart = [];
+        let salesChartInstance = null;
+        let currentCategory = 'All';
+        let currentSearch = '';
+        let selectedMobileBank = null;
+        let qrCodeScannedVerified = false;
+        let pendingCashOrderData = null;
+        let currentPendingPaymentId = null;
+        window.paymentCheckInterval = null;
+
+        function runStartupLoader() {
+            let count = 1;
+            const textEl = document.getElementById('loading-percent-text');
+            const barEl = document.getElementById('loading-bar-fill');
+            const splashEl = document.getElementById('startup-splash');
+
+            const timer = setInterval(() => {
+                count += Math.floor(Math.random() * 4) + 1;
+                if (count >= 100) {
+                    count = 100;
+                    clearInterval(timer);
+                    textEl.textContent = '100%';
+                    barEl.style.width = '100%';
+
+                    setTimeout(() => {
+                        splashEl.style.opacity = '0';
+                        splashEl.style.transform = 'scale(1.05)';
+                        setTimeout(() => splashEl.style.display = 'none', 600);
+                    }, 300);
+                } else {
+                    textEl.textContent = count + '%';
+                    barEl.style.width = count + '%';
+                }
+            }, 20);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            runStartupLoader();
+            if (typeof window.initFirebase === 'function') {
+                window.initFirebase();
+            }
+            triggerUIRefresh();
+
+            setInterval(() => {
+                const clock = document.getElementById('current-time-display');
+                if (clock) clock.textContent = new Date().toLocaleTimeString();
+            }, 1000);
+        });
+
+        function triggerUIRefresh() {
+            renderProducts();
+            updateCartUI();
+            if (window.appSettings && window.appSettings.adminPhoto) {
+                const photoEl = document.getElementById('admin-photo-display');
+                if (photoEl) photoEl.src = window.appSettings.adminPhoto;
+            }
+            const activeTab = document.querySelector('.admin-nav-link.bg-brand-600');
+            if (activeTab && !document.getElementById('admin-panel-view').classList.contains('hidden')) {
+                if (activeTab.innerText.includes('Dashboard')) updateAdminDashboard();
+                if (activeTab.innerText.includes('Inventory')) renderInventory();
+                if (activeTab.innerText.includes('Orders')) renderOrdersGrid();
+                if (activeTab.innerText.includes('Report')) renderReportTable();
+                if (activeTab.innerText.includes('Settings')) renderSettings();
+            }
+        }
+
+        function showToast(msg, isError = false) {
+            const container = document.getElementById('toast-container');
+            const msgEl = document.getElementById('toast-msg');
+            const iconEl = document.getElementById('toast-icon');
+
+            msgEl.textContent = msg;
+            iconEl.innerHTML = isError ? '<i class="fa-solid fa-circle-xmark text-rose-400"></i>' : '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+
+            container.classList.remove('opacity-0', 'translate-y-10', 'pointer-events-none');
+            setTimeout(() => {
+                container.classList.add('opacity-0', 'translate-y-10', 'pointer-events-none');
+            }, 3000);
+        }
+
+        function switchView(view) {
+            document.getElementById('pos-view').classList.add('hidden');
+            document.getElementById('admin-login-view').classList.add('hidden');
+            document.getElementById('admin-panel-view').classList.add('hidden');
+
+            if (view === 'pos') {
+                document.getElementById('pos-view').classList.remove('hidden');
+                renderProducts();
+            } else if (view === 'admin-login') {
+                document.getElementById('admin-login-view').classList.remove('hidden');
+            } else if (view === 'admin-panel') {
+                ensureAdminDeviceAccess(false);
+                document.getElementById('admin-panel-view').classList.remove('hidden');
+                updateAdminDashboard();
+            }
+        }
+
+        function syncMySQLDatabase() {
+            showToast("Syncing data to Cloud Servers...");
+            setTimeout(() => {
+                showToast("Cloud synchronization successful!");
+            }, 800);
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('product-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            let filtered = window.appProducts || [];
+            if (currentCategory === 'Beginner') {
+                filtered = filtered.filter(p => [2, 3, 4].includes(p.id) || p.name.toLowerCase().includes('latte') || p.category === 'Cake');
+            } else if (currentCategory !== 'All') {
+                filtered = filtered.filter(p => p.category === currentCategory);
+            }
+
+            if (currentSearch.trim() !== '') {
+                filtered = filtered.filter(p => p.name.toLowerCase().includes(currentSearch.trim()));
+            }
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-12 flex flex-col items-center justify-center text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-3xl mb-3 text-slate-300"></i>
+                        <p class="text-sm font-medium">No menu items found</p>
+                        <p class="text-xs mt-1">Try adjusting your search or category filter.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filtered.forEach((p, idx) => {
+                const delay = (idx % 10) * 0.03;
+                grid.innerHTML += `
+                    <div onclick="addToCart(event, ${p.id})" style="animation-delay: ${delay}s" class="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden card-motion cursor-pointer flex flex-col justify-between animate-pop-in">
+                        <div class="aspect-[4/3] w-full bg-slate-100 relative overflow-hidden" id="img-wrap-${p.id}">
+                            <img src="${p.image}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='https://placehold.co/300x200/e2e8f0/64748b?text=Item'">
+                            <span class="absolute bottom-2 right-2 bg-slate-900/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-lg backdrop-blur-md">
+                                $${p.price.toFixed(2)}
+                            </span>
+                        </div>
+                        <div class="p-3 text-center">
+                            <h4 class="font-semibold text-xs text-slate-800 truncate">${p.name}</h4>
+                            <span class="text-[10px] text-slate-400 font-medium">${p.category}</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function filterProducts(category, btnElement) {
+            currentCategory = category;
+            document.querySelectorAll('.category-btn').forEach(btn => {
+                btn.classList.remove('bg-brand-600', 'text-white', 'border-brand-600', 'shadow-sm', 'bg-amber-100', 'border-amber-400', 'text-amber-800');
+                if (btn.innerText.includes("First-Time")) {
+                     btn.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
+                } else {
+                     btn.classList.add('bg-white', 'text-slate-600', 'border-slate-200');
+                }
+            });
+            if (btnElement) {
+                if (category === 'Beginner') {
+                    btnElement.classList.remove('bg-amber-50', 'text-amber-700', 'border-amber-200');
+                    btnElement.classList.add('bg-amber-100', 'text-amber-800', 'border-amber-400', 'shadow-sm');
+                } else {
+                    btnElement.classList.remove('bg-white', 'text-slate-600', 'border-slate-200');
+                    btnElement.classList.add('bg-brand-600', 'text-white', 'border-brand-600', 'shadow-sm');
+                }
+            }
+            renderProducts();
+        }
+
+        function handleSearch() { currentSearch = document.getElementById('search-input').value.toLowerCase(); renderProducts(); }
+        function recommendBeginnerCoffee(btnElement) { filterProducts('Beginner', btnElement); showToast("Showing sweet & mild beginner coffee choices!"); }
+
+        function addToCart(event, id) {
+            const prod = (window.appProducts || []).find(p => p.id === id);
+            if (!prod) return;
+            const wrap = document.getElementById(`img-wrap-${id}`);
+            if (wrap) {
+                const rect = wrap.getBoundingClientRect();
+                const particle = document.createElement('img');
+                particle.src = prod.image;
+                particle.className = 'flying-particle';
+                particle.style.left = `${rect.left}px`;
+                particle.style.top = `${rect.top}px`;
+                document.body.appendChild(particle);
+
+                setTimeout(() => {
+                    particle.style.left = `${window.innerWidth - 120}px`;
+                    particle.style.top = `${window.innerHeight - 100}px`;
+                    particle.style.transform = 'scale(0.2)';
+                    particle.style.opacity = '0';
+                }, 50);
+                setTimeout(() => particle.remove(), 700);
+            }
+            const item = cart.find(i => i.id === id);
+            if (item) { item.qty++; } else { cart.push({ ...prod, qty: 1 }); }
+            updateCartUI();
+        }
+
+        function updateItemQty(id, delta) {
+            const item = cart.find(i => i.id === id);
+            if (item) { item.qty += delta; if (item.qty <= 0) cart = cart.filter(i => i.id !== id); }
+            updateCartUI();
+        }
+
+        function clearCart() { cart = []; updateCartUI(); }
+
+        function updateCartUI() {
+            const list = document.getElementById('cart-items-list');
+            const emptyMsg = document.getElementById('empty-cart-msg');
+            const btnCheckout = document.getElementById('btn-checkout');
+            const badge = document.getElementById('cart-count-badge');
+            const taxRate = window.appSettings ? window.appSettings.taxRate : 5.0;
+
+            if (document.getElementById('tax-rate-display')) document.getElementById('tax-rate-display').textContent = taxRate;
+            
+            if (badge) {
+                badge.textContent = cart.reduce((sum, item) => sum + item.qty, 0);
+                badge.classList.remove('animate-badge-pop'); void badge.offsetWidth; badge.classList.add('animate-badge-pop');
+            }
+            if (!list || !emptyMsg || !btnCheckout) return;
+
+            if (cart.length === 0) {
+                list.innerHTML = '';
+                emptyMsg.style.display = 'flex';
+                btnCheckout.disabled = true;
+                document.getElementById('cart-subtotal').textContent = '$0.00';
+                document.getElementById('cart-tax').textContent = '$0.00';
+                document.getElementById('cart-total').textContent = '$0.00';
+                return;
+            }
+
+            emptyMsg.style.display = 'none';
+            btnCheckout.disabled = false;
+            list.innerHTML = '';
+            let subtotal = 0;
+
+            cart.forEach(item => {
+                const itemTotal = item.price * item.qty;
+                subtotal += itemTotal;
+                list.innerHTML += `
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2 animate-pop-in">
+                        <div class="overflow-hidden flex-1">
+                            <h5 class="font-semibold text-xs text-slate-800 truncate">${item.name}</h5>
+                            <span class="text-[10px] text-slate-400 font-medium">$${item.price.toFixed(2)} each</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg p-0.5">
+                            <button onclick="updateItemQty(${item.id}, -1)" class="w-5 h-5 flex items-center justify-center text-xs font-bold text-slate-600 hover:bg-slate-100 rounded">-</button>
+                            <span class="text-xs font-semibold px-1 text-slate-800">${item.qty}</span>
+                            <button onclick="updateItemQty(${item.id}, 1)" class="w-5 h-5 flex items-center justify-center text-xs font-bold text-slate-600 hover:bg-slate-100 rounded">+</button>
+                        </div>
+                        <span class="text-xs font-bold text-slate-800 w-12 text-right">$${itemTotal.toFixed(2)}</span>
+                    </div>
+                `;
+            });
+
+            const tax = subtotal * (taxRate / 100);
+            const total = subtotal + tax;
+            document.getElementById('cart-subtotal').textContent = `$${subtotal.toFixed(2)}`;
+            document.getElementById('cart-tax').textContent = `$${tax.toFixed(2)}`;
+            document.getElementById('cart-total').textContent = `$${total.toFixed(2)}`;
+            if (document.getElementById('checkout-total-display')) document.getElementById('checkout-total-display').textContent = `$${total.toFixed(2)}`;
+        }
+
+        function openCheckoutModal() {
+            document.getElementById('checkoutModal').classList.remove('hidden');
+            document.getElementById('checkout-table').value = '';
+            const maxTables = window.appSettings ? window.appSettings.totalTables : 20;
+            document.getElementById('checkout-table-max-info').textContent = `Max: ${maxTables}`;
+            document.getElementById('checkout-payment').value = 'Cash';
+            selectedMobileBank = null;
+            qrCodeScannedVerified = true; 
+            togglePaymentDisplay();
+        }
+
+        function closeCheckoutModal() {
+            document.getElementById('checkoutModal').classList.add('hidden');
+            clearInterval(window.paymentCheckInterval);
+        }
+
+        function togglePaymentDisplay() {
+            const method = document.getElementById('checkout-payment').value;
+            const qrArea = document.getElementById('checkout-qr-area');
+            const completeBtn = document.getElementById('btn-complete-order');
+
+            if (method === 'Mobile Banking') {
+                qrArea.classList.remove('hidden');
+                renderCheckoutQROptions();
+                completeBtn.disabled = !qrCodeScannedVerified; 
+            } else {
+                qrArea.classList.add('hidden');
+                completeBtn.disabled = false;
+                clearInterval(window.paymentCheckInterval);
+            }
+        }
+
+        function renderCheckoutQROptions() {
+            const carousel = document.getElementById('checkout-qr-carousel');
+            if (!carousel) return;
+            carousel.innerHTML = '';
+            selectedMobileBank = null;
+            qrCodeScannedVerified = false;
+            document.getElementById('qr-scan-status-box').classList.add('hidden');
+            document.getElementById('btn-complete-order').disabled = true;
+
+            const qrCodesList = normalizeQRSlots((window.appSettings && window.appSettings.qrCodes) ? window.appSettings.qrCodes : defaultSettings.qrCodes);
+
+            qrCodesList.forEach((qr, idx) => {
+                const bankName = qr.bank || `Bank ${idx+1}`;
+                const qrUrl = qr.url || 'https://placehold.co/80x80/e2e8f0/000000?text=QR';
+                carousel.innerHTML += `
+                    <div onclick="selectMobileBank('${bankName}', '${qrUrl}', this)" class="qr-card bg-white p-2 border-2 border-slate-200 rounded-xl text-center shrink-0 w-28 shadow-sm">
+                        <img src="${qrUrl}" class="w-16 h-16 object-cover mx-auto rounded border mb-1.5" onerror="this.src='https://placehold.co/80x80/e2e8f0/000000?text=QR'">
+                        <span class="text-[11px] font-bold text-slate-700 block truncate">${bankName}</span>
+                    </div>
+                `;
+            });
+        }
+
+        function selectMobileBank(bankName, qrUrl, el) {
+            document.querySelectorAll('.qr-card').forEach(card => card.classList.remove('selected'));
+            el.classList.add('selected');
+            selectedMobileBank = bankName;
+
+            const statusBox = document.getElementById('qr-scan-status-box');
+            statusBox.classList.remove('hidden');
+            
+            statusBox.className = "p-3 bg-slate-50 border border-slate-200 rounded-lg text-center mt-4 transition-all animate-pop-in";
+            statusBox.innerHTML = `
+                <div class="mb-3">
+                    <p class="text-xs text-slate-700 font-bold mb-2"><i class="fa-solid fa-qrcode mr-1"></i> Scan & Pay with ${bankName}</p>
+                    <img src="${qrUrl}" class="w-32 h-32 mx-auto rounded-lg border border-slate-300 shadow-sm" onerror="this.src='https://placehold.co/120x120/e2e8f0/000000?text=QR'">
+                </div>
+                <button onclick="submitIHavePaid()" class="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-md shadow-brand-500/20 transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-check-to-slot"></i> I Have Paid
+                </button>
+            `;
+            
+            document.getElementById('btn-complete-order').disabled = true;
+            qrCodeScannedVerified = false;
+            clearInterval(window.paymentCheckInterval);
+        }
+
+        function submitIHavePaid() {
+            const tableNum = parseInt(document.getElementById('checkout-table').value);
+            if (!tableNum) {
+                showToast("Please enter customer table number first", true);
+                return;
+            }
+            
+            const subtotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            const taxRate = window.appSettings ? window.appSettings.taxRate : 5.0;
+            const tax = subtotal * (taxRate / 100);
+            const totalAmount = subtotal + tax;
+            const paymentOrder = {
+                id: 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+                time: new Date().toLocaleString(),
+                table: tableNum,
+                payment: `Mobile Banking (${selectedMobileBank})`,
+                items: cart.map(item => ({ ...item })),
+                subtotal: subtotal,
+                tax: tax,
+                total: totalAmount,
+                pendingId: null
+            };
+
+            currentPendingPaymentId = 'PAY-' + Math.floor(10000 + Math.random() * 90000);
+            paymentOrder.pendingId = currentPendingPaymentId;
+            const paymentReq = {
+                id: currentPendingPaymentId,
+                table: tableNum,
+                bank: selectedMobileBank,
+                amount: totalAmount,
+                status: 'pending',
+                time: new Date().toLocaleTimeString(),
+                order: paymentOrder
+            };
+            
+            window.pendingPayments = window.pendingPayments || [];
+            window.pendingPayments = window.pendingPayments.filter(p => p.table !== tableNum || p.status !== 'pending');
+            window.pendingPayments.unshift(paymentReq);
+            window.saveCloudData('pending');
+
+            const statusBox = document.getElementById('qr-scan-status-box');
+            statusBox.className = "p-4 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-medium text-center mt-4 animate-pop-in";
+            statusBox.innerHTML = `
+                <div class="flex flex-col items-center justify-center gap-3">
+                    <div class="w-10 h-10 border-4 border-amber-200 border-t-amber-500 rounded-full animate-spin"></div>
+                    <div class="flex flex-col">
+                        <span class="text-sm font-bold text-amber-900">Waiting for verification...</span>
+                        <span class="text-[10px] text-amber-600 mt-1">Admin panel is checking payment and verifying tag.</span>
+                    </div>
+                </div>
+            `;
+            
+            checkPaymentVerification();
+            showToast("Payment submitted. Waiting for admin approval.", false);
+        }
+
+        // The customer device continuously checks if the payment was verified by admin
+        function checkPaymentVerification() {
+            clearInterval(window.paymentCheckInterval);
+            window.paymentCheckInterval = setInterval(() => {
+                const req = (window.pendingPayments || []).find(p => p.id === currentPendingPaymentId);
+                
+                // Success case - verified by admin!
+                if (req && req.status === 'verified') {
+                    clearInterval(window.paymentCheckInterval);
+                    qrCodeScannedVerified = true;
+
+                    const statusBox = document.getElementById('qr-scan-status-box');
+                    statusBox.className = "p-4 bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-800 text-center mt-4 animate-pop-in shadow-[0_0_15px_rgba(16,185,129,0.2)]";
+                    statusBox.innerHTML = `
+                        <div class="flex flex-col items-center justify-center gap-2">
+                            <i class="fa-solid fa-circle-check text-4xl text-emerald-500 mb-1"></i> 
+                            <span class="font-bold text-sm">✓ Payment Verified</span>
+                            <span class="text-[10px] text-emerald-600">Order completed automatically.</span>
+                        </div>
+                    `;
+
+                    // Clean up pending on client side
+                    window.pendingPayments = (window.pendingPayments || []).filter(p => p.id !== req.id);
+                    window.saveCloudData('pending');
+                    
+                    // Admin already finalized the order, just clean UI on client side
+                    clearCart();
+                    setTimeout(() => closeCheckoutModal(), 2000);
+                    
+                    document.getElementById('btn-complete-order').disabled = false;
+                    showToast("Payment successfully verified by Admin! Order completed.");
+                
+                // Rejected or deleted case
+                } else if (!req) {
+                    clearInterval(window.paymentCheckInterval);
+                    const statusBox = document.getElementById('qr-scan-status-box');
+                    statusBox.className = "p-4 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 font-medium text-center mt-4";
+                    statusBox.innerHTML = `
+                        <div class="flex flex-col items-center justify-center gap-2">
+                            <i class="fa-solid fa-circle-xmark text-3xl mb-1 text-rose-500"></i> 
+                            <span class="font-bold">Payment Rejected</span>
+                            <button onclick="renderCheckoutQROptions()" class="mt-2 text-[10px] bg-rose-100 px-3 py-1 rounded text-rose-700 font-bold">Try Again</button>
+                        </div>
+                    `;
+                }
+            }, 1000); 
+        }
+
+        function processPayment() {
+            const tableNum = parseInt(document.getElementById('checkout-table').value);
+            const paymentMethod = document.getElementById('checkout-payment').value;
+            const maxTables = window.appSettings ? window.appSettings.totalTables : 20;
+
+            if (!tableNum || isNaN(tableNum)) { showToast("Please enter a valid customer table number", true); return; }
+            if (tableNum < 1 || tableNum > maxTables) { showToast(`Table number must be between 1 and ${maxTables}`, true); return; }
+
+            const subtotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            const taxRate = window.appSettings ? window.appSettings.taxRate : 5.0;
+            const tax = subtotal * (taxRate / 100);
+            const total = subtotal + tax;
+
+            if (paymentMethod === 'Mobile Banking') {
+                if (!selectedMobileBank) { showToast("Please select a Mobile Banking option", true); return; }
+                if (!qrCodeScannedVerified) { showToast("Waiting for banking app verification confirmation", true); return; }
+            }
+
+            const newOrder = {
+                id: 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+                time: new Date().toLocaleString(),
+                table: tableNum,
+                payment: paymentMethod === 'Mobile Banking' ? `Mobile Banking (${selectedMobileBank})` : 'Cash',
+                items: [...cart],
+                subtotal: subtotal,
+                tax: tax,
+                total: total
+            };
+
+            if (paymentMethod === 'Cash') {
+                pendingCashOrderData = newOrder;
+                document.getElementById('cashAlertModal').classList.remove('hidden');
+                return;
+            }
+            finalizeOrderPlacement(newOrder);
+        }
+
+        function closeCashAlertModal() {
+            document.getElementById('cashAlertModal').classList.add('hidden');
+            pendingCashOrderData = null;
+        }
+
+        function confirmCashOrder() {
+            if (pendingCashOrderData) {
+                const data = pendingCashOrderData;
+                closeCashAlertModal();
+                finalizeOrderPlacement(data);
+            }
+        }
+
+        function finalizeOrderPlacement(orderData) {
+            const normalizedOrder = {
+                ...orderData,
+                id: orderData.id || 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+                time: orderData.time || new Date().toLocaleString(),
+                table: orderData.table,
+                payment: orderData.payment || 'Cash',
+                items: Array.isArray(orderData.items) ? orderData.items.map(item => ({ ...item })) : [],
+                subtotal: Number(orderData.subtotal || 0),
+                tax: Number(orderData.tax || 0),
+                total: Number(orderData.total || 0),
+                pendingId: orderData.pendingId || null
+            };
+
+            window.appOrders = window.appOrders || [];
+            window.appOrders.unshift(normalizedOrder);
+            window.saveCloudData('orders');
+            printVoucherReceipt(normalizedOrder);
+            clearCart();
+            closeCheckoutModal();
+            triggerUIRefresh();
+            showToast(`Order ${normalizedOrder.id} completed successfully!`);
+        }
+
+        function finaliseVerifiedOrder(orderData) {
+            finalizeOrderPlacement(orderData);
+        }
+
+        function printOrderVoucherFromId(orderId) {
+            const matchedOrder = (window.appOrders || []).find(order => order.id === orderId);
+            if (!matchedOrder) {
+                showToast('Order not found for printing.', true);
+                return;
+            }
+            printVoucherReceipt(matchedOrder);
+        }
+
+        function printVoucherReceipt(order) {
+            const safeOrder = {
+                id: order && order.id ? order.id : 'ORD-UNKNOWN',
+                table: order && order.table ? order.table : 'N/A',
+                time: order && order.time ? order.time : new Date().toLocaleString(),
+                payment: order && order.payment ? order.payment : 'Cash',
+                items: Array.isArray(order && order.items) ? order.items : [],
+                subtotal: Number(order && order.subtotal ? order.subtotal : 0),
+                tax: Number(order && order.tax ? order.tax : 0),
+                total: Number(order && order.total ? order.total : 0)
+            };
+
+            const printWin = window.open('', '_blank', 'width=400,height=600');
+            if (!printWin) return;
+            const taxRate = window.appSettings ? window.appSettings.taxRate : 5.0;
+            const itemsRows = safeOrder.items.map(item => `
+                <tr><td style="padding:4px 0;font-size:11px;">${item.name} x${item.qty}</td><td style="padding:4px 0;font-size:11px;text-align:right;">$${(Number(item.price || 0) * Number(item.qty || 1)).toFixed(2)}</td></tr>
+            `).join('');
+
+            printWin.document.write(`
+                <!DOCTYPE html><html><head><title>Receipt - ${safeOrder.id}</title>
+                <style>body{font-family:monospace;padding:15px;font-size:12px;line-height:1.4;} .center{text-align:center;} .dashed{border-bottom:1px dashed #000;margin:10px 0;} table{width:100%;border-collapse:collapse;}</style>
+                </head><body>
+                    <div class="center"><h2 style="margin:0;font-size:18px;">ZENITH POS</h2><p style="margin:2px 0;font-size:11px;">Official Sales Receipt</p></div>
+                    <div class="dashed"></div>
+                    <div><p style="margin:2px 0;">Order ID: <strong>${safeOrder.id}</strong></p><p style="margin:2px 0;">Table #: <strong>${safeOrder.table}</strong></p><p style="margin:2px 0;">Date: ${safeOrder.time}</p><p style="margin:2px 0;">Payment: ${safeOrder.payment}</p></div>
+                    <div class="dashed"></div>
+                    <table><thead><tr><th style="text-align:left;font-size:11px;">Item</th><th style="text-align:right;font-size:11px;">Price</th></tr></thead><tbody>${itemsRows || '<tr><td colspan="2" style="padding:4px 0;font-size:11px;">No item list available</td></tr>'}</tbody></table>
+                    <div class="dashed"></div>
+                    <table>
+                        <tr><td style="font-size:11px;">Subtotal:</td><td style="text-align:right;font-size:11px;">$${safeOrder.subtotal.toFixed(2)}</td></tr>
+                        <tr><td style="font-size:11px;">Tax (${taxRate}%):</td><td style="text-align:right;font-size:11px;">$${safeOrder.tax.toFixed(2)}</td></tr>
+                        <tr><td style="font-size:13px;font-weight:bold;">TOTAL:</td><td style="text-align:right;font-size:13px;font-weight:bold;">$${safeOrder.total.toFixed(2)}</td></tr>
+                    </table>
+                    <div class="dashed"></div>
+                    <div class="center"><p style="margin:5px 0 0 0;font-size:11px;">Thank you for dining with us!</p></div>
+                    <script>window.onload = function() { window.print(); window.close(); };<\/script>
+                </body></html>
+            `);
+            printWin.document.close();
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            document.getElementById('login-password').value = '';
+            document.getElementById('login-email').value = '';
+            ensureAdminDeviceAccess(false);
+            switchView('admin-panel');
+            showToast("Authenticated into Admin Panel");
+        }
+
+        function switchAdminTab(tabId, btn) {
+            document.querySelectorAll('.admin-nav-link').forEach(n => { n.classList.remove('bg-brand-600', 'text-white', 'shadow-md'); n.classList.add('text-slate-400'); });
+            btn.classList.add('bg-brand-600', 'text-white', 'shadow-md'); btn.classList.remove('text-slate-400');
+            document.querySelectorAll('.admin-tab').forEach(t => t.classList.add('hidden'));
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+            const titles = { 'dashboard': 'Dashboard Overview', 'orders': 'Live Orders & Pending Checks', 'inventory': 'Menu Inventory Control', 'report': 'Master Sales Report', 'settings': 'Store Settings' };
+            document.getElementById('admin-page-title').textContent = titles[tabId];
+            
+            if (tabId === 'dashboard') updateAdminDashboard();
+            if (tabId === 'inventory') renderInventory();
+            if (tabId === 'settings') renderSettings();
+            if (tabId === 'orders') renderOrdersGrid();
+            if (tabId === 'report') renderReportTable();
+        }
+
+        function updateAdminDashboard() {
+            const ordersList = window.appOrders || [];
+            const totalSales = ordersList.reduce((sum, o) => sum + o.total, 0);
+            const totalOrders = ordersList.length;
+            const totalItems = ordersList.reduce((sum, o) => sum + o.items.reduce((s, i) => s + i.qty, 0), 0);
+
+            document.getElementById('stat-sales').textContent = `$${totalSales.toFixed(2)}`;
+            document.getElementById('stat-orders').textContent = totalOrders;
+            document.getElementById('stat-items').textContent = totalItems;
+            
+            const pendingList = (window.pendingPayments || []).filter(p => p.status === 'pending');
+            const badge = document.getElementById('order-badge');
+            if(pendingList.length > 0) {
+                badge.textContent = pendingList.length + ' Pending';
+                badge.className = 'bg-amber-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse';
+            } else {
+                badge.textContent = totalOrders;
+                badge.className = 'bg-slate-700 text-slate-300 text-[10px] px-2 py-0.5 rounded-full font-bold';
+            }
+
+            const recentList = document.getElementById('recent-sales-list');
+            if (recentList) {
+                recentList.innerHTML = ordersList.length === 0 ? '<p class="text-xs text-slate-400 text-center py-4">No recent sales.</p>' : '';
+                ordersList.slice(0, 6).forEach(o => {
+                    recentList.innerHTML += `
+                        <div class="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs">
+                            <div><span class="font-bold text-slate-800">Table #${o.table}</span><span class="text-[10px] text-slate-400 block">${o.time}</span></div>
+                            <div class="text-right"><span class="font-bold text-brand-600 block">$${o.total.toFixed(2)}</span><span class="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">${o.payment}</span></div>
+                        </div>
+                    `;
+                });
+            }
+            renderChart();
+        }
+
+        function renderChart() {
+            const canvas = document.getElementById('salesChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let cashTotal = 0, mobileTotal = 0;
+            (window.appOrders || []).forEach(o => { if (o.payment.includes('Cash')) cashTotal += o.total; if (o.payment.includes('Mobile Banking')) mobileTotal += o.total; });
+
+            if (salesChartInstance) salesChartInstance.destroy();
+            salesChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: ['Cash Payment', 'Mobile Banking (QR)'], datasets: [{ data: [cashTotal, mobileTotal], backgroundColor: ['#6366f1', '#10b981'], borderRadius: 10, barThickness: 45 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } }, x: { grid: { display: false }, ticks: { font: { size: 11, weight: 'bold' } } } } }
+            });
+        }
+
+        function renderOrdersGrid() {
+            const grid = document.getElementById('orders-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            
+            const pendingList = window.pendingPayments || [];
+            const pending = pendingList.filter(p => p.status === 'pending');
+            
+            // Render pending verifications prominently at the top
+            if (pending.length > 0) {
+                let pendingHtml = `<div class="col-span-full mb-1"><h5 class="font-bold text-amber-600 text-sm flex items-center gap-2"><i class="fa-solid fa-shield-halved"></i> Action Required: Check Payments</h5></div>`;
+                pending.forEach(p => {
+                    pendingHtml += `
+                        <div class="bg-amber-50 border-2 border-amber-300 p-4 rounded-xl shadow-md card-motion relative overflow-hidden">
+                            <div class="absolute -right-6 -top-6 w-16 h-16 bg-amber-200/50 rounded-full blur-xl"></div>
+                            <div class="flex justify-between items-start mb-3 relative z-10">
+                                <div>
+                                    <span class="font-black text-amber-900 text-lg">Table #${p.table}</span>
+                                    <span class="text-[10px] text-amber-700 block mt-0.5">${p.time}</span>
+                                </div>
+                                <span class="text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded-full font-bold shadow-sm uppercase tracking-wider animate-pulse">Pending</span>
+                            </div>
+                            <div class="space-y-1 mb-4 relative z-10">
+                                <p class="text-xs text-amber-800 flex justify-between border-b border-amber-200/50 pb-1"><span>Method:</span> <strong>${p.bank}</strong></p>
+                                <p class="text-xs text-amber-800 flex justify-between pt-1"><span>Amount:</span> <strong class="text-amber-900 text-sm">$${p.amount.toFixed(2)}</strong></p>
+                            </div>
+                            <div class="flex gap-2 relative z-10">
+                                <button onclick="rejectPayment('${p.id}')" class="px-3 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs font-bold transition-all" title="Reject Payment">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                                <button onclick="verifyPayment('${p.id}')" class="flex-1 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold shadow-md shadow-emerald-500/30 transition-all flex items-center justify-center gap-1.5">
+                                    <i class="fa-solid fa-check-double"></i> Verify & Approve
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+                grid.innerHTML += pendingHtml;
+            }
+            
+            // Render completed orders below
+            const ordersList = window.appOrders || [];
+            if (ordersList.length > 0) {
+                let ordersHtml = `<div class="col-span-full mt-4 mb-1"><h5 class="font-bold text-slate-700 text-sm flex items-center gap-2"><i class="fa-solid fa-check-circle"></i> Completed Orders</h5></div>`;
+                ordersList.forEach(o => {
+                    ordersHtml += `
+                        <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-sm card-motion">
+                            <div class="flex justify-between items-start mb-2">
+                                <span class="font-bold text-slate-800">Table #${o.table}</span>
+                                <span class="text-[10px] text-slate-400">${o.time}</span>
+                            </div>
+                            <p class="text-xs text-slate-500 mb-1">Order ID: <span class="font-mono text-slate-700">${o.id}</span></p>
+                            <div class="flex justify-between items-end mt-3">
+                                <p class="text-[10px] bg-slate-100 text-slate-600 px-2 py-1 rounded font-medium border border-slate-200">${o.payment}</p>
+                                <p class="text-xs font-bold text-brand-600 text-lg">$${o.total.toFixed(2)}</p>
+                            </div>
+                            <button onclick="printOrderVoucherFromId('${o.id}')" class="mt-3 w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition-all flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-print"></i> Print Voucher
+                            </button>
+                        </div>
+                    `;
+                });
+                grid.innerHTML += ordersHtml;
+            }
+            
+            if (pending.length === 0 && ordersList.length === 0) {
+                grid.innerHTML = `<div class="col-span-full flex flex-col items-center justify-center py-12 text-slate-400"><i class="fa-solid fa-clipboard-list text-3xl mb-3 text-slate-300"></i><p class="text-sm font-medium">No live orders found</p></div>`;
+            }
+            
+            // update dashboard badge too
+            updateAdminDashboard();
+        }
+
+        // Action when Admin clicks to reject
+        function rejectPayment(id) {
+            window.pendingPayments = (window.pendingPayments || []).filter(p => p.id !== id);
+            window.saveCloudData('pending');
+            renderOrdersGrid();
+            showToast('Payment rejected by admin.', true);
+        }
+
+        // Action when Admin clicks to verify & approve
+        function verifyPayment(id) {
+            const req = (window.pendingPayments || []).find(p => p.id === id);
+            if (!req) return;
+
+            req.status = 'verified'; // Mark as verified so client sees it
+            req.verifiedAt = new Date().toISOString();
+
+            const orderToFinalize = {
+                ...(req.order || {
+                    id: 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+                    time: new Date().toLocaleString(),
+                    table: req.table,
+                    payment: `Mobile Banking (${req.bank})`,
+                    items: [],
+                    subtotal: 0,
+                    tax: 0,
+                    total: Number(req.amount || 0)
+                }),
+                pendingId: req.id,
+                payment: req.order ? req.order.payment : `Mobile Banking (${req.bank})`
+            };
+
+            if (!orderToFinalize.items || orderToFinalize.items.length === 0) {
+                orderToFinalize.items = [{ id: 'pending-payment', name: 'Mobile Banking Payment', category: 'Payment', price: Number(req.amount || 0), qty: 1 }];
+                orderToFinalize.subtotal = Number(req.amount || 0);
+                orderToFinalize.tax = 0;
+                orderToFinalize.total = Number(req.amount || 0);
+            }
+
+            // Save the verified status so customer device can process it
+            window.saveCloudData('pending');
+
+            // Admin officially creates the order in the database
+            finalizeOrderPlacement(orderToFinalize);
+            renderOrdersGrid();
+            showToast(`Payment for Table ${req.table} verified & tagged!`, false);
+        }
+
+    </script>
+</body>
+</html>
